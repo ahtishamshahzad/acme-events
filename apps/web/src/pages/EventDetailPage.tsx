@@ -2,7 +2,9 @@ import { Card } from '@heroui/react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 
+import { CancelRegistrationButton } from '../components/CancelRegistrationButton'
 import { PaginationBar } from '../components/PaginationBar'
+import { RegistrationForm } from '../components/RegistrationForm'
 import { SeatsChip } from '../components/SeatsChip'
 import { EmptyView, ErrorView, LoadingView } from '../components/StatusViews'
 import { useEvent, useRegistrations } from '../hooks/queries'
@@ -12,7 +14,7 @@ import { NotFoundPage } from './NotFoundPage'
 
 const REGISTRATIONS_PAGE_SIZE = 10
 
-/** One event's details and the list of people registered for it. */
+/** One event's details, a registration form and the list of attendees (with cancel). */
 export function EventDetailPage() {
   const eventId = Number(useParams().eventId)
   if (!Number.isInteger(eventId) || eventId < 1) return <NotFoundPage />
@@ -52,7 +54,7 @@ function EventDetail({ eventId }: { eventId: number }) {
         </Card.Footer>
       </Card>
 
-      {/* Phase 6C adds the registration form and cancel buttons. */}
+      <RegistrationForm eventId={eventId} isFull={event.seats_left <= 0} />
       <RegistrationList eventId={eventId} />
     </section>
   )
@@ -88,9 +90,12 @@ function RegistrationList({ eventId }: { eventId: number }) {
                   <p className="font-medium">{registration.employee_name}</p>
                   <p className="text-sm text-default-500">{registration.employee_email}</p>
                 </div>
-                <span className="text-sm text-default-500">
-                  {formatDateTime(registration.registered_at)}
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-sm text-default-500">
+                    {formatDateTime(registration.registered_at)}
+                  </span>
+                  <CancelRegistrationButton eventId={eventId} registration={registration} />
+                </div>
               </li>
             ))}
           </ul>
