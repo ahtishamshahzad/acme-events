@@ -200,23 +200,28 @@ async def test_cancel_twice_returns_404(client: AsyncClient, make_event) -> None
 # ---------------------------------------------------------------------------
 
 
-async def test_deleting_event_removes_its_registrations(client: AsyncClient, make_event) -> None:
+async def test_deleting_event_removes_its_registrations(
+    client: AsyncClient, auth_client: AsyncClient, make_event
+) -> None:
     event = await make_event()
     registration = (await register(client, event["id"])).json()
 
-    await client.delete(f"/events/{event['id']}")
+    await auth_client.delete(f"/events/{event['id']}")
 
     assert (await client.get(f"/events/{event['id']}/registrations")).status_code == 404
     assert (await client.delete(f"/registrations/{registration['id']}")).status_code == 404
 
 
-async def test_capacity_cannot_drop_below_registrations(client: AsyncClient, make_event) -> None:
+async def test_capacity_cannot_drop_below_registrations(
+    client: AsyncClient, auth_client: AsyncClient, make_event
+) -> None:
     event = await make_event(max_capacity=3)
     await register(client, event["id"], email="a@acme.com")
     await register(client, event["id"], email="b@acme.com")
 
-    too_low = await client.put(f"/events/{event['id']}", json=event_payload(max_capacity=1))
-    exact = await client.put(f"/events/{event['id']}", json=event_payload(max_capacity=2))
+    url = f"/events/{event['id']}"
+    too_low = await auth_client.put(url, json=event_payload(max_capacity=1))
+    exact = await auth_client.put(url, json=event_payload(max_capacity=2))
 
     assert too_low.status_code == 409
     assert exact.status_code == 200
