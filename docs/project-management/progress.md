@@ -26,7 +26,7 @@ Tick a box only when its checkpoint passes **and** the PR is merged.
 - [x] 3 business rules with row lock
 - [x] 3 endpoints + registered_count/seats_left
 - [x] tests incl. duplicate, full, 404 (+ concurrency stretch)
-- [ ] PR merged
+- [x] PR merged
 
 ## Phase 4 — Pagination & search (`feature/pagination-search`)
 - [ ] Page[T] envelope, bounded skip/limit on both list endpoints
