@@ -20,21 +20,38 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import schemas, services
 from app.config import settings
 from app.db import engine, get_db, init_db
-from app.models import Event
+from app.models import Event, Registration
 
 # Tag descriptions shown as section headers in Swagger UI (/docs).
 TAGS_METADATA = [
     {"name": "Events", "description": "Create, read, update and delete company events."},
+    {
+        "name": "Registrations",
+        "description": "Register employees for events, list attendees, cancel registrations.",
+    },
     {"name": "Health", "description": "Service liveness check."},
 ]
 
 # Reusable parameter types, so every endpoint declares them the same way (DRY).
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 EventId = Annotated[int, Path(ge=1, description="ID of the event.")]
+RegistrationId = Annotated[int, Path(ge=1, description="ID of the registration.")]
 
-# Documents the 404 response in Swagger for endpoints that look up an event.
+# Documented error responses, shown in Swagger for the endpoints that can return them.
 EVENT_NOT_FOUND_RESPONSE = {
     status.HTTP_404_NOT_FOUND: {"model": schemas.ErrorResponse, "description": "Event not found"}
+}
+REGISTRATION_NOT_FOUND_RESPONSE = {
+    status.HTTP_404_NOT_FOUND: {
+        "model": schemas.ErrorResponse,
+        "description": "Registration not found",
+    }
+}
+CONFLICT_RESPONSE = {
+    status.HTTP_409_CONFLICT: {
+        "model": schemas.ErrorResponse,
+        "description": "Already registered, event full, or capacity below registrations",
+    }
 }
 
 
@@ -84,6 +101,12 @@ async def handle_not_found(_request: Request, exc: services.NotFoundError) -> JS
     return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content={"detail": str(exc)})
 
 
+@app.exception_handler(services.ConflictError)
+async def handle_conflict(_request: Request, exc: services.ConflictError) -> JSONResponse:
+    """Return 409 for business-rule conflicts (duplicate registration, event full...)."""
+    return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": str(exc)})
+
+
 # ---------------------------------------------------------------------------
 # Events
 # ---------------------------------------------------------------------------
@@ -127,12 +150,15 @@ async def get_event(event_id: EventId, db: DbSession) -> Event:
 @app.put(
     "/events/{event_id}",
     response_model=schemas.EventRead,
-    responses=EVENT_NOT_FOUND_RESPONSE,
+    responses={**EVENT_NOT_FOUND_RESPONSE, **CONFLICT_RESPONSE},
     tags=["Events"],
     summary="Update an event",
 )
 async def update_event(event_id: EventId, payload: schemas.EventUpdate, db: DbSession) -> Event:
-    """Replace all fields of an existing event (every field is required)."""
+    """Replace all fields of an existing event (every field is required).
+
+    ``max_capacity`` cannot be set below the number of current registrations (409).
+    """
     return await services.update_event(db, event_id, payload)
 
 
@@ -145,7 +171,7 @@ async def update_event(event_id: EventId, payload: schemas.EventUpdate, db: DbSe
     summary="Delete an event",
 )
 async def delete_event(event_id: EventId, db: DbSession) -> None:
-    """Delete an event. Returns 204 with an empty body."""
+    """Delete an event and all of its registrations. Returns 204 with an empty body."""
     await services.delete_event(db, event_id)
 
 
@@ -158,3 +184,52 @@ async def delete_event(event_id: EventId, db: DbSession) -> None:
 async def health() -> schemas.HealthResponse:
     """Return ``{"status": "ok"}`` when the server is up (used by monitoring and tests)."""
     return schemas.HealthResponse()
+
+
+# ---------------------------------------------------------------------------
+# Registrations
+# ---------------------------------------------------------------------------
+
+
+@app.post(
+    "/events/{event_id}/registrations",
+    response_model=schemas.RegistrationRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={**EVENT_NOT_FOUND_RESPONSE, **CONFLICT_RESPONSE},
+    tags=["Registrations"],
+    summary="Register an employee for an event",
+)
+async def register_for_event(
+    event_id: EventId, payload: schemas.RegistrationCreate, db: DbSession
+) -> Registration:
+    """Register an employee for an event.
+
+    Fails with 404 if the event does not exist, and 409 if this email is already
+    registered for it or the event has no seats left.
+    """
+    return await services.register_for_event(db, event_id, payload)
+
+
+@app.get(
+    "/events/{event_id}/registrations",
+    response_model=list[schemas.RegistrationRead],
+    responses=EVENT_NOT_FOUND_RESPONSE,
+    tags=["Registrations"],
+    summary="List an event's registrations",
+)
+async def list_registrations(event_id: EventId, db: DbSession) -> Sequence[Registration]:
+    """Return everyone registered for an event, in registration order."""
+    return await services.list_registrations(db, event_id)
+
+
+@app.delete(
+    "/registrations/{registration_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses=REGISTRATION_NOT_FOUND_RESPONSE,
+    tags=["Registrations"],
+    summary="Cancel a registration",
+)
+async def cancel_registration(registration_id: RegistrationId, db: DbSession) -> None:
+    """Cancel a registration, freeing its seat. Returns 204 with an empty body."""
+    await services.cancel_registration(db, registration_id)
