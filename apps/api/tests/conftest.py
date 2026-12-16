@@ -8,7 +8,9 @@ How isolation works:
 4. The app's ``get_db`` dependency is overridden to hand out sessions on the test database.
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -63,3 +65,31 @@ async def client() -> AsyncIterator[AsyncClient]:
     async with AsyncClient(transport=transport, base_url="http://test") as async_client:
         yield async_client
     app.dependency_overrides.clear()
+
+
+def event_payload(**overrides: Any) -> dict[str, Any]:
+    """Build a valid event request body; pass keyword arguments to change fields.
+
+    The date is always 30 days from now, so the payload never goes stale.
+    """
+    payload: dict[str, Any] = {
+        "title": "Python Async Workshop",
+        "description": "Hands-on asyncio and FastAPI.",
+        "event_date": (datetime.now(UTC) + timedelta(days=30)).isoformat(),
+        "location": "Conference Room B",
+        "max_capacity": 30,
+    }
+    payload.update(overrides)
+    return payload
+
+
+@pytest.fixture
+def make_event(client: AsyncClient) -> Callable[..., Awaitable[dict[str, Any]]]:
+    """Factory fixture: ``await make_event(title="X")`` creates an event, returns its JSON."""
+
+    async def _make_event(**overrides: Any) -> dict[str, Any]:
+        response = await client.post("/events", json=event_payload(**overrides))
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    return _make_event
