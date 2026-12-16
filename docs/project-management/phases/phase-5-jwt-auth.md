@@ -5,7 +5,7 @@
 **Learn first:** L5. Read the official FastAPI OAuth2 + JWT tutorial **fully** before coding.
 
 ```bash
-cd apps/api && uv add pyjwt "pwdlib[argon2]" python-multipart   # multipart: OAuth2 form login (may already come with fastapi[standard])
+cd apps/api && uv add pyjwt "pwdlib[argon2]" python-multipart   # multipart: OAuth2 form login (now a direct runtime dependency)
 openssl rand -hex 32    # paste into .env as JWT_SECRET_KEY. Never commit it.
 ```
 

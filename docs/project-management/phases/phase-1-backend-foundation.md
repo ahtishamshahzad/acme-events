@@ -29,6 +29,8 @@ uv add --dev pytest pytest-asyncio httpx ruff
 | `pytest`, `pytest-asyncio`, `httpx` | async API tests |
 | `ruff` | linter + formatter, so PEP 8 is enforced for you (M8) |
 
+> **Later change (slim requirements):** `fastapi[standard]` also pulls in the FastAPI Cloud CLI, Sentry, OpenTelemetry exporters, Jinja2 and more, which this API never uses. It was replaced with plain `fastapi` + `uvicorn` + `python-multipart` (runtime), and `fastapi-cli` moved to the dev group so `fastapi dev` still works. `requirements.txt` went from 70 to 28 packages.
+
 Add the tool config to `pyproject.toml`:
 ```toml
 [tool.ruff]
