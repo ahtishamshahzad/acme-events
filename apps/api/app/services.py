@@ -14,8 +14,9 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Event, Registration
-from app.schemas import EventCreate, EventUpdate, RegistrationCreate
+from app import security
+from app.models import Event, Registration, User
+from app.schemas import EventCreate, EventUpdate, RegistrationCreate, UserCreate
 
 
 @dataclass(frozen=True)
@@ -71,6 +72,26 @@ class EventFullError(ConflictError):
     def __init__(self, event_id: int) -> None:
         """Build the error message from the full event's id."""
         super().__init__(f"Event {event_id} is full")
+
+
+class EmailAlreadyRegisteredError(ConflictError):
+    """Raised when signing up with an email that already has an account."""
+
+    def __init__(self, email: str) -> None:
+        """Build the error message from the email."""
+        super().__init__(f"An account with email {email} already exists")
+
+
+class AuthenticationError(Exception):
+    """Base class for "who are you?" failures (mapped to HTTP 401)."""
+
+
+class InvalidCredentialsError(AuthenticationError):
+    """Raised on a failed login. Same message for unknown email and wrong password."""
+
+    def __init__(self) -> None:
+        """Use one generic message so attackers cannot tell which part was wrong."""
+        super().__init__("Incorrect email or password")
 
 
 class CapacityBelowRegistrationsError(ConflictError):
@@ -293,3 +314,68 @@ async def cancel_registration(db: AsyncSession, registration_id: int) -> None:
         raise RegistrationNotFoundError(registration_id)
     await db.delete(registration)
     await db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Users & authentication
+# ---------------------------------------------------------------------------
+
+
+async def register_user(db: AsyncSession, data: UserCreate) -> User:
+    """Create a user account, storing only a hash of the password.
+
+    Raises:
+        EmailAlreadyRegisteredError: if the email already has an account (409).
+    """
+    if await db.scalar(select(User.id).where(User.email == data.email)) is not None:
+        raise EmailAlreadyRegisteredError(data.email)
+    user = User(
+        email=data.email,
+        full_name=data.full_name,
+        hashed_password=security.hash_password(data.password),
+    )
+    db.add(user)
+    try:
+        await db.commit()
+    except IntegrityError as exc:  # two sign-ups with the same email at the same moment
+        await db.rollback()
+        raise EmailAlreadyRegisteredError(data.email) from exc
+    await db.refresh(user)
+    return user
+
+
+async def authenticate_user(db: AsyncSession, email: str, password: str) -> User:
+    """Return the user if the email and password match.
+
+    Raises:
+        InvalidCredentialsError: unknown email or wrong password (401).
+    """
+    user = await db.scalar(select(User).where(User.email == email.strip().lower()))
+    if user is None:
+        # Spend the same time as a real check so timing does not reveal valid emails.
+        security.verify_password(password, security.DUMMY_PASSWORD_HASH)
+        raise InvalidCredentialsError()
+    if not security.verify_password(password, user.hashed_password):
+        raise InvalidCredentialsError()
+    return user
+
+
+def issue_access_token(user: User) -> str:
+    """Create a signed access token identifying this user."""
+    return security.create_access_token(subject=str(user.id))
+
+
+async def get_user_from_token(db: AsyncSession, token: str) -> User:
+    """Resolve a bearer token to its user.
+
+    Raises:
+        AuthenticationError: invalid/expired token, or its user no longer exists (401).
+    """
+    try:
+        user_id = int(security.decode_access_token(token))
+    except (security.InvalidTokenError, ValueError) as exc:
+        raise AuthenticationError("Could not validate credentials") from exc
+    user = await db.get(User, user_id)
+    if user is None:
+        raise AuthenticationError("Could not validate credentials")
+    return user
