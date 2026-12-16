@@ -7,13 +7,26 @@ status codes. That keeps this layer independent of the web framework and easy to
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Event, Registration
 from app.schemas import EventCreate, EventUpdate, RegistrationCreate
+
+
+@dataclass(frozen=True)
+class PageResult[T]:
+    """One page of results returned by a list function."""
+
+    items: Sequence[T]
+    total: int  # matching records across all pages
+    skip: int
+    limit: int
+
 
 # ---------------------------------------------------------------------------
 # Domain exceptions
@@ -85,10 +98,49 @@ async def create_event(db: AsyncSession, data: EventCreate) -> Event:
     return event
 
 
-async def list_events(db: AsyncSession) -> Sequence[Event]:
-    """Return all events, soonest first (ties broken by id for a stable order)."""
-    result = await db.execute(select(Event).order_by(Event.event_date, Event.id))
-    return result.scalars().all()
+def _escape_like(text: str) -> str:
+    """Escape LIKE wildcards so user input is matched literally ("100%" means "100%")."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+async def list_events(
+    db: AsyncSession,
+    *,
+    skip: int,
+    limit: int,
+    title: str | None = None,
+    on_date: date | None = None,
+) -> PageResult[Event]:
+    """Return one page of events, soonest first, optionally filtered.
+
+    Args:
+        db: Database session.
+        skip: Number of matching events to skip.
+        limit: Maximum number of events to return.
+        title: Keep events whose title contains this text (case-insensitive).
+        on_date: Keep events taking place on this calendar day (UTC).
+    """
+    # Collect the WHERE conditions once and reuse them for both queries below, so the
+    # total always counts exactly the records the filters match.
+    conditions: list[ColumnElement[bool]] = []
+    if title:
+        conditions.append(Event.title.ilike(f"%{_escape_like(title)}%", escape="\\"))
+    if on_date:
+        # A range on the raw column (not DATE(event_date) = ...) so the index is used.
+        day_start = datetime.combine(on_date, time.min, tzinfo=UTC)
+        conditions.append(Event.event_date >= day_start)
+        conditions.append(Event.event_date < day_start + timedelta(days=1))
+
+    total = await db.scalar(select(func.count(Event.id)).where(*conditions))
+    # Always ORDER BY before OFFSET/LIMIT, otherwise pages could overlap or skip rows.
+    result = await db.execute(
+        select(Event)
+        .where(*conditions)
+        .order_by(Event.event_date, Event.id)
+        .offset(skip)
+        .limit(limit)
+    )
+    return PageResult(items=result.scalars().all(), total=total or 0, skip=skip, limit=limit)
 
 
 async def get_event(db: AsyncSession, event_id: int) -> Event:
@@ -209,19 +261,25 @@ async def register_for_event(
     return registration
 
 
-async def list_registrations(db: AsyncSession, event_id: int) -> Sequence[Registration]:
-    """Return an event's registrations, oldest first.
+async def list_registrations(
+    db: AsyncSession, event_id: int, *, skip: int, limit: int
+) -> PageResult[Registration]:
+    """Return one page of an event's registrations, oldest first.
 
     Raises:
         EventNotFoundError: if no event has this id.
     """
     await get_event(db, event_id)  # 404 for an unknown event, rather than an empty list
+    condition = Registration.event_id == event_id
+    total = await db.scalar(select(func.count(Registration.id)).where(condition))
     result = await db.execute(
         select(Registration)
-        .where(Registration.event_id == event_id)
+        .where(condition)
         .order_by(Registration.registered_at, Registration.id)
+        .offset(skip)
+        .limit(limit)
     )
-    return result.scalars().all()
+    return PageResult(items=result.scalars().all(), total=total or 0, skip=skip, limit=limit)
 
 
 async def cancel_registration(db: AsyncSession, registration_id: int) -> None:
