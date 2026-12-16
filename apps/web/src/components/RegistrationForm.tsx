@@ -1,21 +1,10 @@
-import { Alert, Button, Card, FieldError, Form, Input, Label, TextField, toast } from '@heroui/react'
+import { Alert, Button, Card, Form, Input, Label, TextField, toast } from '@heroui/react'
 import type { FormEvent } from 'react'
+
+import { FieldErrorSlot } from './FieldErrorSlot'
 
 import { useRegisterForEvent } from '../hooks/mutations'
 import { ApiError } from '../lib/api'
-
-/**
- * Validation message with its line always reserved. Without the reserved space, the
- * message vanishing when the field loses focus moves the Register button up between
- * mouse-down and mouse-up, and the first click after fixing an error is lost.
- */
-function FieldErrorSlot() {
-  return (
-    <div className="min-h-5">
-      <FieldError />
-    </div>
-  )
-}
 
 interface RegistrationFormProps {
   eventId: number

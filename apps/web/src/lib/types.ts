@@ -40,3 +40,20 @@ export interface EventFilters {
   /** Calendar day `YYYY-MM-DD` (UTC). */
   date?: string
 }
+
+export interface User {
+  id: number
+  email: string
+  full_name: string
+  created_at: string
+}
+
+/** Body of `POST /events` and `PUT /events/{id}`. */
+export interface EventInput {
+  title: string
+  description: string | null
+  /** ISO-8601 with timezone, e.g. "2027-03-20T05:00:00.000Z". */
+  event_date: string
+  location: string
+  max_capacity: number
+}

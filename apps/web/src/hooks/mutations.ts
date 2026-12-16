@@ -5,7 +5,15 @@
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { cancelRegistration, registerForEvent, type RegistrationInput } from '../lib/events-api'
+import {
+  cancelRegistration,
+  createEvent,
+  deleteEvent,
+  registerForEvent,
+  updateEvent,
+  type RegistrationInput,
+} from '../lib/events-api'
+import type { EventInput } from '../lib/types'
 import { queryKeys } from './queries'
 
 /** Refetch everything about one event (details + attendees) and all event lists (seat counts). */
@@ -31,5 +39,35 @@ export function useCancelRegistration(eventId: number) {
   return useMutation({
     mutationFn: (registrationId: number) => cancelRegistration(registrationId),
     onSuccess: invalidate,
+  })
+}
+
+// Event writes (login required). The token is attached by apiFetch.
+
+export function useCreateEvent() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: EventInput) => createEvent(input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['events', 'list'] }),
+  })
+}
+
+export function useUpdateEvent(eventId: number) {
+  const invalidate = useInvalidateEvent(eventId)
+  return useMutation({
+    mutationFn: (input: EventInput) => updateEvent(eventId, input),
+    onSuccess: invalidate,
+  })
+}
+
+/**
+ * Deleting only refreshes the lists. The caller navigates away from the detail page
+ * and then drops that event's cache; refetching it here would just produce a 404.
+ */
+export function useDeleteEvent(eventId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => deleteEvent(eventId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['events', 'list'] }),
   })
 }

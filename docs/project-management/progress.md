@@ -41,7 +41,7 @@ Tick a box only when its checkpoint passes **and** the PR is merged.
 ## Phase 6 — Frontend
 - [x] `feature/frontend-setup` merged (pnpm dev runs both apps)
 - [x] `feature/frontend-events` merged
-- [ ] `feature/frontend-registrations` merged
+- [x] `feature/frontend-registrations` merged
 - [ ] `feature/frontend-auth` merged
 
 ## Phase 7 — Submission (`docs/submission`)
