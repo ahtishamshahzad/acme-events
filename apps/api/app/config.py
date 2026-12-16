@@ -7,6 +7,7 @@ changing environment variables. Secrets such as database passwords never enter g
 
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # apps/api/.env — resolved from this file's location so it is found no matter which
@@ -30,6 +31,12 @@ class Settings(BaseSettings):
     test_database_url: str
     # Browser origins allowed to call the API (the Vite dev server by default).
     cors_origins: list[str] = ["http://localhost:5173"]
+
+    # JWT signing key. No default on purpose: the app refuses to start without one.
+    # Generate with `openssl rand -hex 32`; min_length guards against weak keys.
+    jwt_secret_key: str = Field(min_length=32)
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = Field(default=60, gt=0)
 
 
 # A single shared instance, imported wherever settings are needed.

@@ -6,13 +6,26 @@ schemas (``...Read``) control exactly which fields are returned to the client.
 """
 
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+)
 
 # ---------------------------------------------------------------------------
 # Shared
 # ---------------------------------------------------------------------------
+
+# A validated email address, lower-cased so comparisons are case-insensitive
+# ("Ali@ACME.com" and "ali@acme.com" are the same person). Used for logins and
+# for the duplicate-registration rule.
+LowerEmail = Annotated[EmailStr, AfterValidator(str.lower)]
 
 
 class HealthResponse(BaseModel):
@@ -123,13 +136,7 @@ class RegistrationCreate(BaseModel):
     )
 
     employee_name: str = Field(min_length=1, max_length=120, description="Full name.")
-    employee_email: EmailStr = Field(description="Work email; one registration per event.")
-
-    @field_validator("employee_email")
-    @classmethod
-    def normalise_email(cls, value: str) -> str:
-        """Lower-case the email so the duplicate rule is case-insensitive."""
-        return value.lower()
+    employee_email: LowerEmail = Field(description="Work email; one registration per event.")
 
 
 class RegistrationRead(BaseModel):
@@ -142,3 +149,48 @@ class RegistrationRead(BaseModel):
     employee_name: str
     employee_email: str
     registered_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Users & authentication
+# ---------------------------------------------------------------------------
+
+
+class UserCreate(BaseModel):
+    """Request body for ``POST /auth/register``."""
+
+    model_config = ConfigDict(
+        str_strip_whitespace=True,
+        json_schema_extra={
+            "examples": [
+                {
+                    "email": "ayesha.khan@acme.com",
+                    "full_name": "Ayesha Khan",
+                    "password": "correct-horse-battery",
+                }
+            ]
+        },
+    )
+
+    email: LowerEmail = Field(description="Work email, used as the login name.")
+    full_name: str = Field(min_length=1, max_length=120)
+    # max_length stops absurdly long inputs from making hashing slow (cheap DoS).
+    password: str = Field(min_length=8, max_length=128, description="At least 8 characters.")
+
+
+class UserRead(BaseModel):
+    """A user as returned by the API — never includes the password hash."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    email: str
+    full_name: str
+    created_at: datetime
+
+
+class Token(BaseModel):
+    """Response of ``POST /auth/login``: an OAuth2 bearer access token."""
+
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
