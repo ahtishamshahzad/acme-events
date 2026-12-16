@@ -8,20 +8,34 @@ Run locally with ``pnpm dev`` from the repo root, or ``uv run fastapi dev app/ma
 from ``apps/api``; interactive docs are served at http://127.0.0.1:8000/docs.
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
+from typing import Annotated
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Path, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import schemas
+from app import schemas, services
 from app.config import settings
-from app.db import engine, init_db
+from app.db import engine, get_db, init_db
+from app.models import Event
 
 # Tag descriptions shown as section headers in Swagger UI (/docs).
 TAGS_METADATA = [
+    {"name": "Events", "description": "Create, read, update and delete company events."},
     {"name": "Health", "description": "Service liveness check."},
 ]
+
+# Reusable parameter types, so every endpoint declares them the same way (DRY).
+DbSession = Annotated[AsyncSession, Depends(get_db)]
+EventId = Annotated[int, Path(ge=1, description="ID of the event.")]
+
+# Documents the 404 response in Swagger for endpoints that look up an event.
+EVENT_NOT_FOUND_RESPONSE = {
+    status.HTTP_404_NOT_FOUND: {"model": schemas.ErrorResponse, "description": "Event not found"}
+}
 
 
 @asynccontextmanager
@@ -56,6 +70,83 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# ---------------------------------------------------------------------------
+# Exception handlers: translate domain errors from services.py into HTTP responses.
+# Endpoints therefore need no try/except, and services never import HTTP concepts.
+# ---------------------------------------------------------------------------
+
+
+@app.exception_handler(services.NotFoundError)
+async def handle_not_found(_request: Request, exc: services.NotFoundError) -> JSONResponse:
+    """Return 404 with the error message for any missing resource."""
+    return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content={"detail": str(exc)})
+
+
+# ---------------------------------------------------------------------------
+# Events
+# ---------------------------------------------------------------------------
+
+
+@app.post(
+    "/events",
+    response_model=schemas.EventRead,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Events"],
+    summary="Create an event",
+)
+async def create_event(payload: schemas.EventCreate, db: DbSession) -> Event:
+    """Create a new event. The date must be in the future and capacity greater than zero."""
+    return await services.create_event(db, payload)
+
+
+@app.get(
+    "/events",
+    response_model=list[schemas.EventRead],
+    tags=["Events"],
+    summary="List all events",
+)
+async def list_events(db: DbSession) -> Sequence[Event]:
+    """Return every event, ordered by date (soonest first)."""
+    return await services.list_events(db)
+
+
+@app.get(
+    "/events/{event_id}",
+    response_model=schemas.EventRead,
+    responses=EVENT_NOT_FOUND_RESPONSE,
+    tags=["Events"],
+    summary="Get one event",
+)
+async def get_event(event_id: EventId, db: DbSession) -> Event:
+    """Return a single event by its ID."""
+    return await services.get_event(db, event_id)
+
+
+@app.put(
+    "/events/{event_id}",
+    response_model=schemas.EventRead,
+    responses=EVENT_NOT_FOUND_RESPONSE,
+    tags=["Events"],
+    summary="Update an event",
+)
+async def update_event(event_id: EventId, payload: schemas.EventUpdate, db: DbSession) -> Event:
+    """Replace all fields of an existing event (every field is required)."""
+    return await services.update_event(db, event_id, payload)
+
+
+@app.delete(
+    "/events/{event_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses=EVENT_NOT_FOUND_RESPONSE,
+    tags=["Events"],
+    summary="Delete an event",
+)
+async def delete_event(event_id: EventId, db: DbSession) -> None:
+    """Delete an event. Returns 204 with an empty body."""
+    await services.delete_event(db, event_id)
 
 
 @app.get(
