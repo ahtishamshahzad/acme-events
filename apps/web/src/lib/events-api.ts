@@ -1,6 +1,6 @@
-/** Functions for the /events and registrations endpoints (read side). */
+/** Functions for the /events and registrations endpoints. */
 import { apiFetch, toQueryString } from './api'
-import type { Event, EventFilters, Page, Registration } from './types'
+import type { Event, EventFilters, EventInput, Page, Registration } from './types'
 
 export function listEvents(filters: EventFilters): Promise<Page<Event>> {
   return apiFetch(`/events${toQueryString({ ...filters })}`)
@@ -29,4 +29,18 @@ export function registerForEvent(eventId: number, input: RegistrationInput): Pro
 
 export function cancelRegistration(registrationId: number): Promise<void> {
   return apiFetch(`/registrations/${registrationId}`, { method: 'DELETE' })
+}
+
+// Event writes — the API requires a logged-in user (the token is added by apiFetch).
+
+export function createEvent(input: EventInput): Promise<Event> {
+  return apiFetch('/events', { method: 'POST', json: input })
+}
+
+export function updateEvent(eventId: number, input: EventInput): Promise<Event> {
+  return apiFetch(`/events/${eventId}`, { method: 'PUT', json: input })
+}
+
+export function deleteEvent(eventId: number): Promise<void> {
+  return apiFetch(`/events/${eventId}`, { method: 'DELETE' })
 }

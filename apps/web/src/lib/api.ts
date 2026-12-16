@@ -4,7 +4,11 @@
  * Every request goes to `/api/...`; in development Vite proxies that to
  * http://127.0.0.1:8000 (see vite.config.ts). Non-2xx responses are turned into
  * an `ApiError` carrying the HTTP status and the API's human-readable message.
+ *
+ * If the user is logged in, the JWT is sent as `Authorization: Bearer <token>`.
  */
+
+import { getToken } from './token-storage'
 
 /** Error thrown for any non-2xx API response. */
 export class ApiError extends Error {
@@ -55,25 +59,44 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   /** Sent as JSON. */
   json?: unknown
+  /** Sent as an HTML form (`application/x-www-form-urlencoded`), used by OAuth2 login. */
+  form?: Record<string, string>
   headers?: Record<string, string>
+}
+
+/** Called when a request that carried a token gets 401 (expired or invalid session). */
+let onUnauthorized: (() => void) | null = null
+
+/** Register what to do when the session is no longer valid (the auth provider logs out). */
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  onUnauthorized = handler
 }
 
 /** Call the API and return the parsed JSON body (or `undefined` for 204 No Content). */
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json', ...options.headers }
-  if (options.json !== undefined) headers['Content-Type'] = 'application/json'
+  const token = getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
 
-  const response = await fetch(`/api${path}`, {
-    method: options.method ?? 'GET',
-    headers,
-    body: options.json !== undefined ? JSON.stringify(options.json) : undefined,
-  })
+  let body: BodyInit | undefined
+  if (options.json !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    body = JSON.stringify(options.json)
+  } else if (options.form) {
+    body = new URLSearchParams(options.form) // fetch sets the urlencoded Content-Type
+  }
+
+  const response = await fetch(`/api${path}`, { method: options.method ?? 'GET', headers, body })
+
+  // A 401 while sending a token means the session ended (expired or revoked).
+  // A 401 without a token (e.g. a wrong password at login) is just a normal error.
+  if (response.status === 401 && token) onUnauthorized?.()
 
   if (response.status === 204) return undefined as T
 
-  const body: unknown = await response.json().catch(() => null)
+  const data: unknown = await response.json().catch(() => null)
   if (!response.ok) {
-    throw new ApiError(response.status, errorMessage(body, `Request failed (${response.status})`))
+    throw new ApiError(response.status, errorMessage(data, `Request failed (${response.status})`))
   }
-  return body as T
+  return data as T
 }
