@@ -36,7 +36,7 @@ Tick a box only when its checkpoint passes **and** the PR is merged.
 ## Phase 5 — JWT (`feature/jwt-auth`)
 - [x] User model, hashing, token helpers
 - [x] register/login/me; events CUD protected
-- [ ] tests (401, expired, tampered, hashed) — PR merged
+- [x] tests (401, expired, tampered, hashed) — PR merged
 
 ## Phase 6 — Frontend
 - [ ] `feature/frontend-setup` merged (pnpm dev runs both apps)
