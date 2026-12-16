@@ -4,6 +4,10 @@ A REST API for **Acme Corp's internal event system**: employees create and manag
 
 ![Events list in the web app](docs/screenshots/ui-01-events-list.png)
 
+## Demo video
+
+▶️ **[Watch the demo](TODO-add-link)**: structure, database, business logic, every endpoint in Swagger, tests and the frontend. ([Script](docs/demo-video/script.md))
+
 ## Features
 
 **Mandatory**
@@ -59,6 +63,7 @@ acme-events/
 │   │   │   ├── security.py      # password hashing, JWT create/decode
 │   │   │   └── main.py          # FastAPI app: routes, auth dependency, error handlers
 │   │   ├── tests/               # pytest suite (conftest.py = fixtures, test DB)
+│   │   ├── scripts/seed_demo.py # demo data for the video / manual testing
 │   │   ├── pyproject.toml       # dependencies (uv) + ruff + pytest config
 │   │   ├── requirements.txt     # pip-compatible export of the dependencies
 │   │   └── .env.example         # copy to .env
@@ -67,6 +72,7 @@ acme-events/
 ├── docs/
 │   ├── screenshots/             # Swagger UI + web app screenshots
 │   ├── ai-usage/                # AI tools, prompts, chat history, what I wrote myself
+│   ├── demo-video/              # demo video script and runbook
 │   └── project-management/      # plan, architecture, API spec, phases, progress
 ├── package.json · pnpm-workspace.yaml · turbo.json
 ```
@@ -99,6 +105,13 @@ Edit `apps/api/.env`:
 - `JWT_SECRET_KEY`: generate one with `openssl rand -hex 32`. The app refuses to start without a key of at least 32 characters.
 
 The tables are created automatically when the app starts. There are no migrations, as in the Bookstore project.
+
+**Optional demo data:** 12 upcoming events, 15 registrations, and the login `demo@acme.com` / `demo-pass-123`, all created through the same service functions the API uses:
+```bash
+pnpm --filter api seed          # only if the database has no events yet
+pnpm --filter api seed:reset    # ⚠️ wipes users, events and registrations first
+# without pnpm: cd apps/api && uv run python -m scripts.seed_demo [--reset]
+```
 
 ## Run
 
@@ -244,6 +257,7 @@ Every request below was executed in Swagger UI against the running API ([all scr
 | #9 | `feature/frontend-registrations` | register / cancel in the UI |
 | #10 | `feature/frontend-auth` | login, signup, event management UI |
 | #11 | `docs/submission` | README, requirements.txt, screenshots, AI usage docs |
+| #12 | `docs/demo-video` | demo data seed script + video script |
 
 See the history with `git log --oneline --graph`.
 

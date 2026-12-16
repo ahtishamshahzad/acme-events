@@ -53,5 +53,6 @@ Tick a box only when its checkpoint passes **and** the PR is merged.
 - [ ] tag v1.0.0
 
 ## Phase 8 — Demo video
+- [x] demo data seed script + video script/runbook (`docs/demo-video/script.md`)
 - [ ] recorded, uploaded, linked in README
 - [ ] repo link + video submitted
