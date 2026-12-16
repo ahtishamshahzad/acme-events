@@ -22,3 +22,6 @@ dist/
 
 # Assignment source files (do not publish the brief)
 *.pdf
+
+# Browser-automation artifacts (local screenshots/snapshots)
+.playwright-mcp/
