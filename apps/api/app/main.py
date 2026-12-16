@@ -11,7 +11,7 @@ from ``apps/api``; interactive docs are served at http://127.0.0.1:8000/docs.
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Path, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -47,26 +47,63 @@ Skip = Annotated[int, Query(ge=0, description="Number of records to skip.")]
 Limit = Annotated[int, Query(ge=1, le=100, description="Maximum records to return (1-100).")]
 
 # Documented error responses, shown in Swagger for the endpoints that can return them.
+# Each one gets its own example(s); otherwise Swagger shows the ErrorResponse model's
+# single generic example ("Event 42 not found") under every status code.
+
+
+def error_response(description: str, **examples: str) -> dict[str, Any]:
+    """Build an OpenAPI response entry with named examples of the `detail` message.
+
+    Args:
+        description: What the status code means for this endpoint.
+        **examples: Example name -> the exact `detail` text the API returns.
+
+    Returns:
+        A value for one status code in a route's `responses=` mapping.
+    """
+    return {
+        "model": schemas.ErrorResponse,
+        "description": description,
+        "content": {
+            "application/json": {
+                "examples": {
+                    name: {"summary": name.replace("_", " "), "value": {"detail": detail}}
+                    for name, detail in examples.items()
+                }
+            }
+        },
+    }
+
+
 EVENT_NOT_FOUND_RESPONSE = {
-    status.HTTP_404_NOT_FOUND: {"model": schemas.ErrorResponse, "description": "Event not found"}
+    status.HTTP_404_NOT_FOUND: error_response(
+        "Event not found", event_not_found="Event 42 not found"
+    )
 }
 REGISTRATION_NOT_FOUND_RESPONSE = {
-    status.HTTP_404_NOT_FOUND: {
-        "model": schemas.ErrorResponse,
-        "description": "Registration not found",
-    }
+    status.HTTP_404_NOT_FOUND: error_response(
+        "Registration not found", registration_not_found="Registration 7 not found"
+    )
 }
 UNAUTHORIZED_RESPONSE = {
-    status.HTTP_401_UNAUTHORIZED: {
-        "model": schemas.ErrorResponse,
-        "description": "Missing, invalid or expired token",
-    }
+    status.HTTP_401_UNAUTHORIZED: error_response(
+        "Missing, invalid or expired token",
+        no_token="Not authenticated",
+        bad_or_expired_token="Could not validate credentials",
+    )
 }
-CONFLICT_RESPONSE = {
-    status.HTTP_409_CONFLICT: {
-        "model": schemas.ErrorResponse,
-        "description": "Already registered, event full, or capacity below registrations",
-    }
+REGISTRATION_CONFLICT_RESPONSE = {
+    status.HTTP_409_CONFLICT: error_response(
+        "Already registered, or the event is full",
+        already_registered="ayesha.khan@acme.com is already registered for event 42",
+        event_full="Event 42 is full",
+    )
+}
+CAPACITY_CONFLICT_RESPONSE = {
+    status.HTTP_409_CONFLICT: error_response(
+        "New capacity is below the current number of registrations",
+        capacity_too_low="max_capacity cannot be lower than the 12 existing registrations",
+    )
 }
 
 
@@ -169,10 +206,10 @@ async def handle_conflict(_request: Request, exc: services.ConflictError) -> JSO
     response_model=schemas.UserRead,
     status_code=status.HTTP_201_CREATED,
     responses={
-        status.HTTP_409_CONFLICT: {
-            "model": schemas.ErrorResponse,
-            "description": "Email already registered",
-        }
+        status.HTTP_409_CONFLICT: error_response(
+            "Email already registered",
+            email_taken="An account with email ayesha.khan@acme.com already exists",
+        )
     },
     tags=["Auth"],
     summary="Create an account",
@@ -275,7 +312,11 @@ async def get_event(event_id: EventId, db: DbSession) -> Event:
     "/events/{event_id}",
     response_model=schemas.EventRead,
     dependencies=REQUIRE_LOGIN,
-    responses={**UNAUTHORIZED_RESPONSE, **EVENT_NOT_FOUND_RESPONSE, **CONFLICT_RESPONSE},
+    responses={
+        **UNAUTHORIZED_RESPONSE,
+        **EVENT_NOT_FOUND_RESPONSE,
+        **CAPACITY_CONFLICT_RESPONSE,
+    },
     tags=["Events"],
     summary="Update an event",
 )
@@ -321,7 +362,7 @@ async def health() -> schemas.HealthResponse:
     "/events/{event_id}/registrations",
     response_model=schemas.RegistrationRead,
     status_code=status.HTTP_201_CREATED,
-    responses={**EVENT_NOT_FOUND_RESPONSE, **CONFLICT_RESPONSE},
+    responses={**EVENT_NOT_FOUND_RESPONSE, **REGISTRATION_CONFLICT_RESPONSE},
     tags=["Registrations"],
     summary="Register an employee for an event",
 )
