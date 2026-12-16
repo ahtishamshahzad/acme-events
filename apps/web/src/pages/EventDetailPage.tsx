@@ -1,8 +1,10 @@
-import { Card } from '@heroui/react'
+import { Card, buttonVariants } from '@heroui/react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 
+import { useAuth } from '../auth/auth-context'
 import { CancelRegistrationButton } from '../components/CancelRegistrationButton'
+import { DeleteEventButton } from '../components/DeleteEventButton'
 import { PaginationBar } from '../components/PaginationBar'
 import { RegistrationForm } from '../components/RegistrationForm'
 import { SeatsChip } from '../components/SeatsChip'
@@ -23,6 +25,7 @@ export function EventDetailPage() {
 
 function EventDetail({ eventId }: { eventId: number }) {
   const { data: event, isPending, isError, error } = useEvent(eventId)
+  const { user } = useAuth()
 
   if (isPending) return <LoadingView label="Loading event…" />
   if (isError) {
@@ -32,9 +35,23 @@ function EventDetail({ eventId }: { eventId: number }) {
 
   return (
     <section className="flex flex-col gap-6">
-      <Link to="/" className="text-sm text-default-500 hover:underline">
-        ← All events
-      </Link>
+      <div className="flex items-center justify-between gap-3">
+        <Link to="/" className="text-sm text-default-500 hover:underline">
+          ← All events
+        </Link>
+        {/* Organiser actions: shown only when logged in (the API requires a token for them). */}
+        {user && (
+          <div className="flex gap-2">
+            <Link
+              to={`/events/${eventId}/edit`}
+              className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+            >
+              Edit
+            </Link>
+            <DeleteEventButton event={event} />
+          </div>
+        )}
+      </div>
 
       <Card>
         <Card.Header>
