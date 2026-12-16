@@ -8,7 +8,7 @@ schemas (``...Read``) control exactly which fields are returned to the client.
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 # ---------------------------------------------------------------------------
 # Shared
@@ -89,5 +89,44 @@ class EventRead(EventBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    registered_count: int = Field(description="Number of employees registered.")
+    seats_left: int = Field(description="Places still available (max_capacity - registered).")
     created_at: datetime
     updated_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Registrations
+# ---------------------------------------------------------------------------
+
+
+class RegistrationCreate(BaseModel):
+    """Request body for ``POST /events/{id}/registrations``."""
+
+    model_config = ConfigDict(
+        str_strip_whitespace=True,
+        json_schema_extra={
+            "examples": [{"employee_name": "Ayesha Khan", "employee_email": "ayesha.khan@acme.com"}]
+        },
+    )
+
+    employee_name: str = Field(min_length=1, max_length=120, description="Full name.")
+    employee_email: EmailStr = Field(description="Work email; one registration per event.")
+
+    @field_validator("employee_email")
+    @classmethod
+    def normalise_email(cls, value: str) -> str:
+        """Lower-case the email so the duplicate rule is case-insensitive."""
+        return value.lower()
+
+
+class RegistrationRead(BaseModel):
+    """A registration as returned by the API."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    event_id: int
+    employee_name: str
+    employee_email: str
+    registered_at: datetime

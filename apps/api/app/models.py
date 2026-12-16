@@ -1,15 +1,51 @@
 """SQLAlchemy ORM models — one class per database table.
 
 Every model inherits from :class:`app.db.Base`, which is how ``init_db`` knows which
-tables to create. Phase 3 adds ``Registration`` and Phase 5 ``User``.
+tables to create. Phase 5 adds ``User``.
 """
 
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    select,
+)
+from sqlalchemy.orm import Mapped, column_property, mapped_column, relationship
 
 from app.db import Base
+
+
+class Registration(Base):
+    """An employee's place at an event."""
+
+    __tablename__ = "registrations"
+    __table_args__ = (
+        # Business rule "an employee cannot register for the same event twice", enforced
+        # by the database as a last line of defence against simultaneous requests.
+        UniqueConstraint("event_id", "employee_email", name="uq_registrations_event_email"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # ON DELETE CASCADE: deleting an event deletes its registrations in the database.
+    event_id: Mapped[int] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    employee_name: Mapped[str] = mapped_column(String(120))
+    # Stored lower-case (see RegistrationCreate) so "Ali@Acme.com" == "ali@acme.com".
+    employee_email: Mapped[str] = mapped_column(String(254))
+    registered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    event: Mapped["Event"] = relationship(back_populates="registrations")
+
+    def __repr__(self) -> str:
+        """Readable representation for logs and debugging."""
+        return f"<Registration id={self.id} event_id={self.event_id} {self.employee_email!r}>"
 
 
 class Event(Base):
@@ -36,6 +72,27 @@ class Event(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    # One event has many registrations. passive_deletes=True: when an event is deleted,
+    # let PostgreSQL remove its registrations (ON DELETE CASCADE) instead of SQLAlchemy
+    # loading them first — loading them would be a hidden query, which async code forbids.
+    registrations: Mapped[list["Registration"]] = relationship(
+        back_populates="event", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    # Computed, not stored: a correlated sub-query, so every SELECT of events also returns
+    # "how many registrations does this event have" in the same round trip to the database.
+    registered_count: Mapped[int] = column_property(
+        select(func.count(Registration.id))
+        .where(Registration.event_id == id)
+        .correlate_except(Registration)
+        .scalar_subquery()
+    )
+
+    @property
+    def seats_left(self) -> int:
+        """Number of places still available."""
+        return self.max_capacity - self.registered_count
 
     def __repr__(self) -> str:
         """Readable representation for logs and debugging."""
