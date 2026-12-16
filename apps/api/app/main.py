@@ -8,11 +8,12 @@ Run locally with ``pnpm dev`` from the repo root, or ``uv run fastapi dev app/ma
 from ``apps/api``; interactive docs are served at http://127.0.0.1:8000/docs.
 """
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import date
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Path, Request, Response, status
+from fastapi import Depends, FastAPI, Path, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,6 +37,9 @@ TAGS_METADATA = [
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 EventId = Annotated[int, Path(ge=1, description="ID of the event.")]
 RegistrationId = Annotated[int, Path(ge=1, description="ID of the registration.")]
+# Pagination parameters shared by every list endpoint; out-of-range values -> 422.
+Skip = Annotated[int, Query(ge=0, description="Number of records to skip.")]
+Limit = Annotated[int, Query(ge=1, le=100, description="Maximum records to return (1-100).")]
 
 # Documented error responses, shown in Swagger for the endpoints that can return them.
 EVENT_NOT_FOUND_RESPONSE = {
@@ -126,13 +130,26 @@ async def create_event(payload: schemas.EventCreate, db: DbSession) -> Event:
 
 @app.get(
     "/events",
-    response_model=list[schemas.EventRead],
+    response_model=schemas.Page[schemas.EventRead],
     tags=["Events"],
-    summary="List all events",
+    summary="List, search and filter events",
 )
-async def list_events(db: DbSession) -> Sequence[Event]:
-    """Return every event, ordered by date (soonest first)."""
-    return await services.list_events(db)
+async def list_events(
+    db: DbSession,
+    skip: Skip = 0,
+    limit: Limit = 10,
+    title: Annotated[
+        str | None,
+        Query(min_length=1, max_length=200, description="Title contains (case-insensitive)."),
+    ] = None,
+    on_date: Annotated[
+        date | None,
+        # Exposed as ?date=YYYY-MM-DD; named on_date in Python so it does not shadow `date`.
+        Query(alias="date", description="Only events on this day (UTC), e.g. 2027-03-20."),
+    ] = None,
+) -> services.PageResult[Event]:
+    """Return a page of events, soonest first. Filters can be combined with pagination."""
+    return await services.list_events(db, skip=skip, limit=limit, title=title, on_date=on_date)
 
 
 @app.get(
@@ -212,14 +229,16 @@ async def register_for_event(
 
 @app.get(
     "/events/{event_id}/registrations",
-    response_model=list[schemas.RegistrationRead],
+    response_model=schemas.Page[schemas.RegistrationRead],
     responses=EVENT_NOT_FOUND_RESPONSE,
     tags=["Registrations"],
     summary="List an event's registrations",
 )
-async def list_registrations(event_id: EventId, db: DbSession) -> Sequence[Registration]:
-    """Return everyone registered for an event, in registration order."""
-    return await services.list_registrations(db, event_id)
+async def list_registrations(
+    event_id: EventId, db: DbSession, skip: Skip = 0, limit: Limit = 10
+) -> services.PageResult[Registration]:
+    """Return a page of the people registered for an event, in registration order."""
+    return await services.list_registrations(db, event_id, skip=skip, limit=limit)
 
 
 @app.delete(

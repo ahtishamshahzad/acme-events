@@ -148,7 +148,7 @@ async def test_list_registrations_in_registration_order(client: AsyncClient, mak
     response = await client.get(f"/events/{event['id']}/registrations")
 
     assert response.status_code == 200
-    assert [r["employee_name"] for r in response.json()] == ["First", "Second"]
+    assert [r["employee_name"] for r in response.json()["items"]] == ["First", "Second"]
 
 
 async def test_list_registrations_only_returns_that_events(client: AsyncClient, make_event) -> None:
@@ -158,7 +158,7 @@ async def test_list_registrations_only_returns_that_events(client: AsyncClient, 
 
     response = await client.get(f"/events/{mine['id']}/registrations")
 
-    assert [r["employee_email"] for r in response.json()] == ["me@acme.com"]
+    assert [r["employee_email"] for r in response.json()["items"]] == ["me@acme.com"]
 
 
 async def test_list_registrations_for_missing_event_returns_404(client: AsyncClient) -> None:

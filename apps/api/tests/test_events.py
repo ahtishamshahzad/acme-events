@@ -93,14 +93,14 @@ async def test_list_events_returns_all_sorted_by_date(client: AsyncClient, make_
     response = await client.get("/events")
 
     assert response.status_code == 200
-    assert [event["title"] for event in response.json()] == ["Sooner", "Later"]
+    assert [event["title"] for event in response.json()["items"]] == ["Sooner", "Later"]
 
 
 async def test_list_events_empty(client: AsyncClient) -> None:
     response = await client.get("/events")
 
     assert response.status_code == 200
-    assert response.json() == []
+    assert response.json() == {"items": [], "total": 0, "skip": 0, "limit": 10}
 
 
 async def test_get_event_by_id(client: AsyncClient, make_event) -> None:

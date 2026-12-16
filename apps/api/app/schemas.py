@@ -21,6 +21,18 @@ class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
 
 
+class Page[T](BaseModel):
+    """One page of a list endpoint, plus what a client needs to request the next page."""
+
+    # from_attributes: built directly from the service layer's PageResult object.
+    model_config = ConfigDict(from_attributes=True)
+
+    items: list[T] = Field(description="The records on this page.")
+    total: int = Field(description="Number of records matching the filters, on all pages.")
+    skip: int = Field(description="How many matching records were skipped.")
+    limit: int = Field(description="Maximum number of records per page.")
+
+
 class ErrorResponse(BaseModel):
     """Body of every error raised by this API (404, 409, 401...)."""
 
