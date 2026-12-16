@@ -19,7 +19,7 @@ Tick a box only when its checkpoint passes **and** the PR is merged.
 - [x] services + domain errors + handlers
 - [x] 5 endpoints documented in Swagger
 - [x] tests: CRUD, 404, 422 outline — all green
-- [ ] PR merged
+- [x] PR merged
 
 ## Phase 3 — Registrations (`feature/registrations`)
 - [ ] Registration model + unique constraint + cascade
