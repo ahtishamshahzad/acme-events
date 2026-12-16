@@ -5,7 +5,7 @@ Tick a box only when its checkpoint passes **and** the PR is merged.
 ## Phase 0 — Setup
 - [x] Tools verified, Python 3.13 installed by uv
 - [x] `acme_events` + `acme_events_test` databases created
-- [ ] Public GitHub repo, `main` pushed
+- [x] Public GitHub repo, `main` pushed
 - [ ] Turborepo skeleton merged (`chore/monorepo-setup`)
 
 ## Phase 1 — Backend foundation (`feature/backend-setup`)

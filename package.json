@@ -1,0 +1,15 @@
+{
+  "name": "acme-events",
+  "private": true,
+  "description": "Acme Corp Event Management — FastAPI API + Vite React web app in a Turborepo monorepo",
+  "packageManager": "pnpm@9.15.5",
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "lint": "turbo run lint"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.16"
+  }
+}
