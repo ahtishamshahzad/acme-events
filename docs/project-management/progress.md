@@ -12,13 +12,13 @@ Tick a box only when its checkpoint passes **and** the PR is merged.
 - [x] uv project + deps + ruff/pytest config
 - [x] config.py, db.py (async), main.py with lifespan + /health
 - [x] conftest.py with test DB + 1 passing test
-- [ ] PR merged
+- [x] PR merged
 
 ## Phase 2 — Event CRUD (`feature/event-crud`)
-- [ ] Event model, schemas with validation
-- [ ] services + domain errors + handlers
-- [ ] 5 endpoints documented in Swagger
-- [ ] tests: CRUD, 404, 422 outline — all green
+- [x] Event model, schemas with validation
+- [x] services + domain errors + handlers
+- [x] 5 endpoints documented in Swagger
+- [x] tests: CRUD, 404, 422 outline — all green
 - [ ] PR merged
 
 ## Phase 3 — Registrations (`feature/registrations`)
