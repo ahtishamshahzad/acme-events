@@ -40,7 +40,7 @@ Tick a box only when its checkpoint passes **and** the PR is merged.
 
 ## Phase 6 — Frontend
 - [x] `feature/frontend-setup` merged (pnpm dev runs both apps)
-- [ ] `feature/frontend-events` merged
+- [x] `feature/frontend-events` merged
 - [ ] `feature/frontend-registrations` merged
 - [ ] `feature/frontend-auth` merged
 
