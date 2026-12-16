@@ -1,0 +1,47 @@
+[project]
+name = "acme-events-api"
+version = "0.1.0"
+description = "Acme Corp Event Management REST API (FastAPI + async PostgreSQL)"
+authors = [
+    { name = "ahtishamshahzad", email = "malikahtishamshahzad@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "asyncpg>=0.32.0",
+    "fastapi[standard]>=0.168.1",
+    "pydantic-settings>=2.16.4",
+    "pydantic[email]>=2.14.4",
+    "sqlalchemy[asyncio]>=2.1.10",
+]
+
+# No [build-system]: this is an application run with `fastapi dev`, not a package
+# that gets installed. uv treats it as a "virtual" project and only manages its deps.
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+# E/F = pycodestyle + pyflakes, I = import sorting, UP = modern syntax,
+# B = common bugs, D = docstrings (the rubric deducts marks for missing docstrings).
+select = ["E", "F", "I", "UP", "B", "D"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D"]  # test names describe themselves; docstrings optional there
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]  # lets tests `import app` from apps/api
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.7",
+]
