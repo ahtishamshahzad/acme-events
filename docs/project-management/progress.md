@@ -42,14 +42,14 @@ Tick a box only when its checkpoint passes **and** the PR is merged.
 - [x] `feature/frontend-setup` merged (pnpm dev runs both apps)
 - [x] `feature/frontend-events` merged
 - [x] `feature/frontend-registrations` merged
-- [ ] `feature/frontend-auth` merged
+- [x] `feature/frontend-auth` merged
 
 ## Phase 7 — Submission (`docs/submission`)
-- [ ] Swagger polish, lint clean
-- [ ] requirements.txt generated + tested
-- [ ] README complete
-- [ ] screenshots in docs/screenshots
-- [ ] AI usage docs in docs/ai-usage
+- [x] Swagger polish, lint clean
+- [x] requirements.txt generated + tested
+- [x] README complete
+- [x] screenshots in docs/screenshots
+- [ ] AI usage docs in docs/ai-usage (drafted; still needed: chat export + my own "what I learned")
 - [ ] tag v1.0.0
 
 ## Phase 8 — Demo video
