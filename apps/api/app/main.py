@@ -16,16 +16,21 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Path, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import schemas, services
 from app.config import settings
 from app.db import engine, get_db, init_db
-from app.models import Event, Registration
+from app.models import Event, Registration, User
 
 # Tag descriptions shown as section headers in Swagger UI (/docs).
 TAGS_METADATA = [
-    {"name": "Events", "description": "Create, read, update and delete company events."},
+    {"name": "Auth", "description": "Sign up, log in to get a bearer token, see who you are."},
+    {
+        "name": "Events",
+        "description": "Browse events publicly; creating, editing and deleting need a token.",
+    },
     {
         "name": "Registrations",
         "description": "Register employees for events, list attendees, cancel registrations.",
@@ -51,12 +56,40 @@ REGISTRATION_NOT_FOUND_RESPONSE = {
         "description": "Registration not found",
     }
 }
+UNAUTHORIZED_RESPONSE = {
+    status.HTTP_401_UNAUTHORIZED: {
+        "model": schemas.ErrorResponse,
+        "description": "Missing, invalid or expired token",
+    }
+}
 CONFLICT_RESPONSE = {
     status.HTTP_409_CONFLICT: {
         "model": schemas.ErrorResponse,
         "description": "Already registered, event full, or capacity below registrations",
     }
 }
+
+
+# ---------------------------------------------------------------------------
+# Authentication dependency
+# ---------------------------------------------------------------------------
+
+# Reads "Authorization: Bearer <token>". If the header is missing it answers 401 itself.
+# tokenUrl tells Swagger's "Authorize" button where to log in.
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+
+
+async def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: DbSession) -> User:
+    """Return the logged-in user for a protected endpoint (FastAPI dependency).
+
+    Raises ``AuthenticationError`` (→ 401) if the token is invalid or expired.
+    """
+    return await services.get_user_from_token(db, token)
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+# Added to an endpoint's `dependencies=[...]` when it needs a login but not the user object.
+REQUIRE_LOGIN = [Depends(get_current_user)]
 
 
 @asynccontextmanager
@@ -76,7 +109,10 @@ app = FastAPI(
     version="0.1.0",
     description=(
         "Internal API for Acme Corp to create and manage company events "
-        "and register employees for them."
+        "and register employees for them.\n\n"
+        "**Authentication:** reading events and registering are public. To create, edit "
+        "or delete events, sign up with `POST /auth/register`, then click **Authorize** "
+        "and log in with your email (as *username*) and password."
     ),
     openapi_tags=TAGS_METADATA,
     lifespan=lifespan,
@@ -105,10 +141,76 @@ async def handle_not_found(_request: Request, exc: services.NotFoundError) -> JS
     return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content={"detail": str(exc)})
 
 
+@app.exception_handler(services.AuthenticationError)
+async def handle_authentication_error(
+    _request: Request, exc: services.AuthenticationError
+) -> JSONResponse:
+    """Return 401; the WWW-Authenticate header tells clients a bearer token is expected."""
+    return JSONResponse(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        content={"detail": str(exc)},
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
 @app.exception_handler(services.ConflictError)
 async def handle_conflict(_request: Request, exc: services.ConflictError) -> JSONResponse:
     """Return 409 for business-rule conflicts (duplicate registration, event full...)."""
     return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": str(exc)})
+
+
+# ---------------------------------------------------------------------------
+# Auth
+# ---------------------------------------------------------------------------
+
+
+@app.post(
+    "/auth/register",
+    response_model=schemas.UserRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        status.HTTP_409_CONFLICT: {
+            "model": schemas.ErrorResponse,
+            "description": "Email already registered",
+        }
+    },
+    tags=["Auth"],
+    summary="Create an account",
+)
+async def register_user(payload: schemas.UserCreate, db: DbSession) -> User:
+    """Sign up with email, full name and password (min 8 characters)."""
+    return await services.register_user(db, payload)
+
+
+@app.post(
+    "/auth/login",
+    response_model=schemas.Token,
+    responses=UNAUTHORIZED_RESPONSE,
+    tags=["Auth"],
+    summary="Log in and get an access token",
+)
+async def login(
+    form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DbSession
+) -> schemas.Token:
+    """Exchange email + password for a bearer token.
+
+    Sent as **form data** (OAuth2 password flow): put the email in the ``username``
+    field. Send the token back as ``Authorization: Bearer <access_token>``.
+    """
+    user = await services.authenticate_user(db, form.username, form.password)
+    return schemas.Token(access_token=services.issue_access_token(user))
+
+
+@app.get(
+    "/auth/me",
+    response_model=schemas.UserRead,
+    responses=UNAUTHORIZED_RESPONSE,
+    tags=["Auth"],
+    summary="Get the logged-in user",
+)
+async def read_current_user(current_user: CurrentUser) -> User:
+    """Return the account that the bearer token belongs to."""
+    return current_user
 
 
 # ---------------------------------------------------------------------------
@@ -120,11 +222,16 @@ async def handle_conflict(_request: Request, exc: services.ConflictError) -> JSO
     "/events",
     response_model=schemas.EventRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=REQUIRE_LOGIN,
+    responses=UNAUTHORIZED_RESPONSE,
     tags=["Events"],
     summary="Create an event",
 )
 async def create_event(payload: schemas.EventCreate, db: DbSession) -> Event:
-    """Create a new event. The date must be in the future and capacity greater than zero."""
+    """Create a new event (login required).
+
+    The date must be in the future and include a timezone; capacity must be above zero.
+    """
     return await services.create_event(db, payload)
 
 
@@ -167,12 +274,13 @@ async def get_event(event_id: EventId, db: DbSession) -> Event:
 @app.put(
     "/events/{event_id}",
     response_model=schemas.EventRead,
-    responses={**EVENT_NOT_FOUND_RESPONSE, **CONFLICT_RESPONSE},
+    dependencies=REQUIRE_LOGIN,
+    responses={**UNAUTHORIZED_RESPONSE, **EVENT_NOT_FOUND_RESPONSE, **CONFLICT_RESPONSE},
     tags=["Events"],
     summary="Update an event",
 )
 async def update_event(event_id: EventId, payload: schemas.EventUpdate, db: DbSession) -> Event:
-    """Replace all fields of an existing event (every field is required).
+    """Replace all fields of an existing event (login required; every field is required).
 
     ``max_capacity`` cannot be set below the number of current registrations (409).
     """
@@ -183,12 +291,13 @@ async def update_event(event_id: EventId, payload: schemas.EventUpdate, db: DbSe
     "/events/{event_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
-    responses=EVENT_NOT_FOUND_RESPONSE,
+    dependencies=REQUIRE_LOGIN,
+    responses={**UNAUTHORIZED_RESPONSE, **EVENT_NOT_FOUND_RESPONSE},
     tags=["Events"],
     summary="Delete an event",
 )
 async def delete_event(event_id: EventId, db: DbSession) -> None:
-    """Delete an event and all of its registrations. Returns 204 with an empty body."""
+    """Delete an event and all its registrations (login required). Returns 204, no body."""
     await services.delete_event(db, event_id)
 
 
