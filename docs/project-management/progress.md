@@ -6,12 +6,12 @@ Tick a box only when its checkpoint passes **and** the PR is merged.
 - [x] Tools verified, Python 3.13 installed by uv
 - [x] `acme_events` + `acme_events_test` databases created
 - [x] Public GitHub repo, `main` pushed
-- [ ] Turborepo skeleton merged (`chore/monorepo-setup`)
+- [x] Turborepo skeleton merged (`chore/monorepo-setup`)
 
 ## Phase 1 — Backend foundation (`feature/backend-setup`)
-- [ ] uv project + deps + ruff/pytest config
-- [ ] config.py, db.py (async), main.py with lifespan + /health
-- [ ] conftest.py with test DB + 1 passing test
+- [x] uv project + deps + ruff/pytest config
+- [x] config.py, db.py (async), main.py with lifespan + /health
+- [x] conftest.py with test DB + 1 passing test
 - [ ] PR merged
 
 ## Phase 2 — Event CRUD (`feature/event-crud`)
