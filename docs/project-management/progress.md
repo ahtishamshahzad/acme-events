@@ -22,10 +22,10 @@ Tick a box only when its checkpoint passes **and** the PR is merged.
 - [x] PR merged
 
 ## Phase 3 — Registrations (`feature/registrations`)
-- [ ] Registration model + unique constraint + cascade
-- [ ] 3 business rules with row lock
-- [ ] 3 endpoints + registered_count/seats_left
-- [ ] tests incl. duplicate, full, 404 (+ concurrency stretch)
+- [x] Registration model + unique constraint + cascade
+- [x] 3 business rules with row lock
+- [x] 3 endpoints + registered_count/seats_left
+- [x] tests incl. duplicate, full, 404 (+ concurrency stretch)
 - [ ] PR merged
 
 ## Phase 4 — Pagination & search (`feature/pagination-search`)
