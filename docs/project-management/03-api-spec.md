@@ -21,7 +21,7 @@ Every scenario below should become **at least one pytest test**. This list is yo
 
 Error body is always `{"detail": "<human readable message>"}`. FastAPI's 422 keeps its own list format.
 
-## Schemas (Pydantic, in `schemas.py`)
+## Schemas (Pydantic, in the `schemas/` package)
 
 - `EventBase`: `title` (1–200 chars, whitespace stripped, not blank), `description` (≤ 2000, optional), `event_date` (datetime), `location` (1–200), `max_capacity` (int, `gt=0`, `le=10000`)
 - `EventCreate(EventBase)`: adds the rule that `event_date` must be in the future

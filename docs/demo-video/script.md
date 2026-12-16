@@ -51,11 +51,13 @@ The script below is a guide, **not** something to read word for word. Say it in 
 
 🎙 Then, file by file in `apps/api/app`, the same structure as the Bookstore project:
 - **`db.py`:** the async database engine, the session factory and the `get_db` dependency.
-- **`models.py`:** the SQLAlchemy tables (User, Event, Registration).
-- **`schemas.py`:** the Pydantic models that validate requests and shape responses.
-- **`services.py`:** all business logic and database queries.
+- **`models/`:** the SQLAlchemy tables, one file each: `users.py`, `events.py`, `registrations.py`.
+- **`schemas/`:** the Pydantic models that validate requests and shape responses, again one file per area, plus `common.py` for shared pieces like the pagination envelope.
+- **`services/`:** all business logic and database queries, one file per area, plus `exceptions.py` for the domain errors.
 - **`main.py`:** only the routes, which call one service function each.
 - Plus **`config.py`** for settings from `.env`, and **`security.py`** for password hashing and JWTs.
+
+🎙 "It's the same five layers as the Bookstore project. I split models, schemas and services into folders with one file per area, so each file stays small. Each folder's `__init__.py` re-exports everything, so the rest of the code still imports `from app.models import Event`." 
 
 🎙 "The flow is: a request hits a route in `main.py`. FastAPI validates it with a schema and injects a database session. The route calls a service, and the service talks to the models. If something is wrong, the service raises an exception like `EventNotFoundError`, and one handler in `main.py` turns it into a 404. So my routes have no ifs and no SQL."
 
@@ -65,11 +67,11 @@ The script below is a guide, **not** something to read word for word. Say it in 
 
 ## 3. Database integration (≈1.5 min)
 
-🖥 `db.py` lines 22–48, then `models.py` (Registration around line 42, Event around line 69).
+🖥 `db.py` lines 22–48, then `models/registrations.py` (Registration, line 15) and `models/events.py` (Event, line 12).
 
 🎙 "`create_async_engine` with the asyncpg driver means every query is awaited, and the server never blocks while waiting for PostgreSQL. `get_db` gives each request its own session and closes it afterwards. The tables are created on startup in the `lifespan` function."
 
-🎙 On `models.py`:
+🎙 On the models:
 - "A registration has a foreign key to its event with `ON DELETE CASCADE`, so deleting an event deletes its registrations in the database."
 - "There's a `UNIQUE(event_id, employee_email)` constraint, so the database itself refuses duplicates."
 - "`registered_count` is a SQL subquery, so the seat count is always calculated live, never stored and never out of date."
@@ -86,10 +88,10 @@ psql acme_events -c 'select id, title, max_capacity from events order by id limi
 
 ## 4. Business logic: `register_for_event` (≈2.5 min, the most important segment)
 
-🖥 `services.py`: `register_for_event` (line ~245), and `_lock_event` (line ~179) when you mention the lock.
+🖥 `services/registrations.py`: `register_for_event` (line 18), and `lock_event` in `services/events.py` (line 81) when you mention the lock.
 
 🎙 Walk through it top to bottom:
-1. "**Rule 1, the event must exist.** `_lock_event` loads it with `SELECT … FOR UPDATE`. If it doesn't exist, that's `EventNotFoundError`, which becomes 404. The lock is the important part: if two people try to book the last seat at the same moment, the second request waits here until the first one commits."
+1. "**Rule 1, the event must exist.** `lock_event` loads it with `SELECT … FOR UPDATE`. If it doesn't exist, that's `EventNotFoundError`, which becomes 404. The lock is the important part: if two people try to book the last seat at the same moment, the second request waits here until the first one commits."
 2. "**Rule 2, no duplicates.** I check whether this email is already registered for this event. The schema already lower-cased the email, so `Ayesha@ACME.com` and `ayesha@acme.com` count as the same person. A duplicate is a 409."
 3. "**Rule 3, capacity.** I count registrations with a fresh query *after* taking the lock, so I see anything committed while I was waiting. If it's full, that's a 409."
 4. "Then I insert and commit; the commit also releases the lock. The `except IntegrityError` is a safety net: if a duplicate somehow got past my check, the database's unique constraint catches it and I still return a clean 409."

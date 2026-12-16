@@ -57,9 +57,18 @@ acme-events/
 │   │   ├── app/
 │   │   │   ├── config.py        # settings loaded from .env (pydantic-settings)
 │   │   │   ├── db.py            # async engine, session factory, Base, get_db dependency
-│   │   │   ├── models.py        # SQLAlchemy models: User, Event, Registration
-│   │   │   ├── schemas.py       # Pydantic request/response schemas + validation rules
-│   │   │   ├── services.py      # business logic + database operations, domain exceptions
+│   │   │   ├── models/          # SQLAlchemy models, one module per table
+│   │   │   │   ├── users.py · events.py · registrations.py
+│   │   │   │   └── __init__.py  # re-exports User, Event, Registration
+│   │   │   ├── schemas/         # Pydantic request/response schemas + validation rules
+│   │   │   │   ├── common.py    # emails, pagination envelope, error body, health
+│   │   │   │   ├── events.py · registrations.py · users.py
+│   │   │   │   └── __init__.py  # re-exports every schema
+│   │   │   ├── services/        # business logic + database operations
+│   │   │   │   ├── exceptions.py   # domain exceptions (→ 404 / 409 / 401 in main.py)
+│   │   │   │   ├── pagination.py   # PageResult
+│   │   │   │   ├── events.py · registrations.py · users.py
+│   │   │   │   └── __init__.py     # re-exports every function and exception
 │   │   │   ├── security.py      # password hashing, JWT create/decode
 │   │   │   └── main.py          # FastAPI app: routes, auth dependency, error handlers
 │   │   ├── tests/               # pytest suite (conftest.py = fixtures, test DB)
@@ -77,7 +86,9 @@ acme-events/
 ├── package.json · pnpm-workspace.yaml · turbo.json
 ```
 
-**How the API files work together:** a request arrives in `main.py`. FastAPI validates the body and parameters with the `schemas.py` models (failures → 422) and gives the route a database session from `db.py` (and, for protected routes, the current user). The route makes **one** call into `services.py`. The service contains all the logic: it queries the `models.py` tables and raises domain exceptions such as `EventNotFoundError` or `EventFullError`. `main.py` turns those exceptions into HTTP responses (404, 409, 401) in a single place, so the routes contain no `if`s and no SQL.
+**How the API files work together:** a request arrives in `main.py`. FastAPI validates the body and parameters with the `schemas` models (failures → 422) and gives the route a database session from `db.py` (and, for protected routes, the current user). The route makes **one** call into `services`. The service contains all the logic: it queries the `models` tables and raises domain exceptions such as `EventNotFoundError` or `EventFullError`. `main.py` turns those exceptions into HTTP responses (404, 409, 401) in a single place, so the routes contain no `if`s and no SQL.
+
+**Why folders instead of single files:** these are the same five layers as the Bookstore project (`db`, `models`, `schemas`, `services`, `main`), but `models`, `schemas` and `services` are *packages* with one module per area (events, registrations, users). This keeps each file small and focused. Every package's `__init__.py` re-exports its contents, so code still imports them the classic way: `from app.models import Event`, `services.register_for_event(...)`.
 
 ## Prerequisites
 
@@ -227,7 +238,7 @@ Every request below was executed in Swagger UI against the running API ([all scr
 
 ## Key design decisions
 
-- **Layered structure (Bookstore pattern):** routes → services → models. Business rules live only in `services.py`, so they are unit-testable and the routes stay one line each.
+- **Layered structure (Bookstore pattern):** routes → services → models. Business rules live only in the `services` package, so they are unit-testable and the routes stay one line each.
 - **Domain exceptions instead of `HTTPException` in services:** services raise `EventNotFoundError`, `DuplicateRegistrationError` and so on; one handler per family in `main.py` maps them to 404 / 409 / 401. Services don't know about HTTP.
 - **Race-safe capacity:** two people booking the last seat at the same moment could both pass a simple "count < capacity" check. `register_for_event` locks the event row (`SELECT … FOR UPDATE`), so registrations for one event are processed one at a time. A test fires concurrent requests and asserts that nobody is overbooked; it failed when the lock was removed.
 - **Duplicates enforced twice:** a service check gives a friendly message, and a `UNIQUE(event_id, employee_email)` constraint guarantees correctness even under concurrency. Emails are lower-cased before saving, so `A@x.com` equals `a@x.com`.
@@ -258,6 +269,7 @@ Every request below was executed in Swagger UI against the running API ([all scr
 | #10 | `feature/frontend-auth` | login, signup, event management UI |
 | #11 | `docs/submission` | README, requirements.txt, screenshots, AI usage docs |
 | #12 | `docs/demo-video` | demo data seed script + video script |
+| #13 | `refactor/api-domain-packages` | split models / schemas / services into per-area packages |
 
 See the history with `git log --oneline --graph`.
 
