@@ -45,7 +45,9 @@ ignore = ["D203", "D213"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"   # exists in pytest-asyncio 1.x
 testpaths = ["tests"]
+pythonpath = ["."]                             # so tests can `import app`
 ```
 > Classic async-test error: *"Task … attached to a different loop"*. It means your engine and your tests run on
 > different event loops. Fix it by giving them the same loop scope. Read pytest-asyncio's "event loop scope" how-to
@@ -78,7 +80,7 @@ What it must contain. Write it yourself from the SQLAlchemy asyncio docs:
 - `CORSMiddleware` with `settings.CORS_ORIGINS`
 - `GET /health` with `tags=["Health"]`, a `summary=`, and a docstring. It returns `{"status": "ok"}`.
 
-Also create empty-but-documented `models.py`, `schemas.py`, `services.py`, `security.py` (module docstring only) so the structure is visible from day 1.
+Also create empty-but-documented `models.py`, `schemas.py`, `services.py` (module docstring only; `security.py` comes in Phase 5) so the structure is visible from day 1.
 
 ✅ **Checkpoint**
 ```bash
