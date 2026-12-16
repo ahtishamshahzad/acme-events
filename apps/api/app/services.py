@@ -8,11 +8,12 @@ status codes. That keeps this layer independent of the web framework and easy to
 
 from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Event
-from app.schemas import EventCreate, EventUpdate
+from app.models import Event, Registration
+from app.schemas import EventCreate, EventUpdate, RegistrationCreate
 
 # ---------------------------------------------------------------------------
 # Domain exceptions
@@ -29,6 +30,44 @@ class EventNotFoundError(NotFoundError):
     def __init__(self, event_id: int) -> None:
         """Build the error message from the missing event's id."""
         super().__init__(f"Event {event_id} not found")
+
+
+class RegistrationNotFoundError(NotFoundError):
+    """Raised when no registration has the requested id."""
+
+    def __init__(self, registration_id: int) -> None:
+        """Build the error message from the missing registration's id."""
+        super().__init__(f"Registration {registration_id} not found")
+
+
+class ConflictError(Exception):
+    """Base class for requests that clash with the current state (mapped to HTTP 409)."""
+
+
+class DuplicateRegistrationError(ConflictError):
+    """Raised when an employee is already registered for the event."""
+
+    def __init__(self, email: str, event_id: int) -> None:
+        """Build the error message from the email and event id."""
+        super().__init__(f"{email} is already registered for event {event_id}")
+
+
+class EventFullError(ConflictError):
+    """Raised when an event has no seats left."""
+
+    def __init__(self, event_id: int) -> None:
+        """Build the error message from the full event's id."""
+        super().__init__(f"Event {event_id} is full")
+
+
+class CapacityBelowRegistrationsError(ConflictError):
+    """Raised when an update would set capacity below the current number of registrations."""
+
+    def __init__(self, registered: int) -> None:
+        """Build the error message from the current number of registrations."""
+        super().__init__(
+            f"max_capacity cannot be lower than the {registered} existing registrations"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -64,13 +103,49 @@ async def get_event(db: AsyncSession, event_id: int) -> Event:
     return event
 
 
+async def _lock_event(db: AsyncSession, event_id: int) -> Event:
+    """Load an event and lock its row until the current transaction ends.
+
+    ``SELECT ... FOR UPDATE`` makes any other transaction that wants to lock the same
+    event (another registration, a capacity change) wait until we commit or roll back.
+    This is what stops two simultaneous requests from both taking the last seat.
+
+    Raises:
+        EventNotFoundError: if no event has this id.
+    """
+    result = await db.execute(select(Event).where(Event.id == event_id).with_for_update(of=Event))
+    event = result.scalar_one_or_none()
+    if event is None:
+        raise EventNotFoundError(event_id)
+    return event
+
+
+async def _count_registrations(db: AsyncSession, event_id: int) -> int:
+    """Count an event's registrations with a fresh query.
+
+    Must run *after* ``_lock_event``: in PostgreSQL's default isolation level each new
+    statement sees everything committed before it started, so a request that had to
+    wait for the lock now sees the registration made by the request that held it.
+    (``event.registered_count`` was read by the locking query itself, possibly before
+    that wait, so it is not used for the capacity decision.)
+    """
+    result = await db.execute(
+        select(func.count(Registration.id)).where(Registration.event_id == event_id)
+    )
+    return result.scalar_one()
+
+
 async def update_event(db: AsyncSession, event_id: int, data: EventUpdate) -> Event:
     """Replace every editable field of an event (PUT semantics).
 
     Raises:
         EventNotFoundError: if no event has this id.
+        CapacityBelowRegistrationsError: if the new capacity is below current registrations.
     """
-    event = await get_event(db, event_id)
+    event = await _lock_event(db, event_id)
+    registered = await _count_registrations(db, event_id)
+    if data.max_capacity < registered:
+        raise CapacityBelowRegistrationsError(registered)
     for field, value in data.model_dump().items():
         setattr(event, field, value)
     await db.commit()
@@ -86,4 +161,77 @@ async def delete_event(db: AsyncSession, event_id: int) -> None:
     """
     event = await get_event(db, event_id)
     await db.delete(event)
+    await db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Registrations
+# ---------------------------------------------------------------------------
+
+
+async def register_for_event(
+    db: AsyncSession, event_id: int, data: RegistrationCreate
+) -> Registration:
+    """Register an employee for an event, enforcing the three business rules.
+
+    Raises:
+        EventNotFoundError: the event does not exist (404).
+        DuplicateRegistrationError: this email is already registered for the event (409).
+        EventFullError: the event has reached its maximum capacity (409).
+    """
+    # Rule 1 — the event must exist. Lock it so concurrent registrations queue up here.
+    event = await _lock_event(db, event_id)
+
+    # Rule 2 — no duplicate registration (email already lower-cased by the schema).
+    duplicate = await db.scalar(
+        select(Registration.id).where(
+            Registration.event_id == event_id,
+            Registration.employee_email == data.employee_email,
+        )
+    )
+    if duplicate is not None:
+        raise DuplicateRegistrationError(data.employee_email, event_id)
+
+    # Rule 3 — capacity. Counted after taking the lock (see _count_registrations).
+    if await _count_registrations(db, event_id) >= event.max_capacity:
+        raise EventFullError(event_id)
+
+    registration = Registration(event_id=event_id, **data.model_dump())
+    db.add(registration)
+    try:
+        await db.commit()  # also releases the row lock
+    except IntegrityError as exc:
+        # Safety net: the UNIQUE(event_id, employee_email) constraint caught a duplicate
+        # that slipped past the check above. Undo and report it like any duplicate.
+        await db.rollback()
+        raise DuplicateRegistrationError(data.employee_email, event_id) from exc
+    await db.refresh(registration)
+    return registration
+
+
+async def list_registrations(db: AsyncSession, event_id: int) -> Sequence[Registration]:
+    """Return an event's registrations, oldest first.
+
+    Raises:
+        EventNotFoundError: if no event has this id.
+    """
+    await get_event(db, event_id)  # 404 for an unknown event, rather than an empty list
+    result = await db.execute(
+        select(Registration)
+        .where(Registration.event_id == event_id)
+        .order_by(Registration.registered_at, Registration.id)
+    )
+    return result.scalars().all()
+
+
+async def cancel_registration(db: AsyncSession, registration_id: int) -> None:
+    """Delete a registration, freeing its seat.
+
+    Raises:
+        RegistrationNotFoundError: if no registration has this id.
+    """
+    registration = await db.get(Registration, registration_id)
+    if registration is None:
+        raise RegistrationNotFoundError(registration_id)
+    await db.delete(registration)
     await db.commit()
