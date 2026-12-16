@@ -77,7 +77,7 @@ question you should be able to answer afterwards. Do the exercises in a scratch 
 | Tailwind v4 | https://tailwindcss.com/docs/installation/using-vite |
 | React Router | https://reactrouter.com (declarative / library mode) |
 | TanStack Query | https://tanstack.com/query/latest/docs/framework/react/quick-start (`useQuery`, `useMutation`, `invalidateQueries`) |
-| CORS | MDN "CORS". Why the browser blocks `localhost:5173` → `127.0.0.1:8000`, and how a dev proxy avoids it |
+| CORS | MDN "CORS". Why the browser blocks `localhost:5180` → `127.0.0.1:8000`, and how a dev proxy avoids it |
 
 ## Understanding check (practice for the demo video)
 

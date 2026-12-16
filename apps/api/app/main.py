@@ -118,7 +118,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Allow the React frontend (a different origin: localhost:5173) to call this API from
+# Allow the React frontend (a different origin: localhost:5180) to call this API from
 # the browser. Without this the browser blocks the responses (CORS policy).
 app.add_middleware(
     CORSMiddleware,
