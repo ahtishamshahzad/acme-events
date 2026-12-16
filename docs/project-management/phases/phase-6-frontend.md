@@ -22,16 +22,16 @@ pnpm add -D tailwindcss @tailwindcss/vite
 
 1. `vite.config.ts`: add the `tailwindcss()` plugin and a dev proxy:
    ```ts
-   server: { port: 5173, proxy: { "/api": { target: "http://127.0.0.1:8000", rewrite: (p) => p.replace(/^\/api/, "") } } }
+   server: { port: 5180, proxy: { "/api": { target: "http://127.0.0.1:8000", rewrite: (p) => p.replace(/^\/api/, "") } } }
    ```
-   With the proxy, the browser only talks to `localhost:5173`, so there is no CORS problem in dev. Explain this in the video.
+   With the proxy, the browser only talks to `localhost:5180`, so there is no CORS problem in dev. Explain this in the video.
 2. `src/index.css` (the order matters):
    ```css
    @import "tailwindcss";
    @import "@heroui/styles";
    ```
 3. In `apps/web/package.json`, rename the package to `"web"`. The Vite template already has `dev`, `build` and `lint`.
-4. Root: `pnpm install`, then `pnpm dev`, which should start **both** API (8000) and web (5173). 🎉 Turbo at work.
+4. Root: `pnpm install`, then `pnpm dev`, which should start **both** API (8000) and web (5180). 🎉 Turbo at work.
 5. Put one HeroUI `Button` on the page to prove styling works.
 
 Commit: `chore(web): scaffold vite react-ts app with heroui v3 and tailwind v4`, then `chore(web): proxy /api to fastapi in dev`.

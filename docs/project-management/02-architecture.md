@@ -95,7 +95,7 @@ TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/acme_eve
 JWT_SECRET_KEY=change-me-generate-with-openssl-rand-hex-32
 JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=60
-CORS_ORIGINS=["http://localhost:5173"]
+CORS_ORIGINS=["http://localhost:5180"]
 ```
 
 ## Turbo tasks

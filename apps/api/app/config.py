@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     # Separate database used only by the test suite; it is wiped on every test run.
     test_database_url: str
     # Browser origins allowed to call the API (the Vite dev server by default).
-    cors_origins: list[str] = ["http://localhost:5173"]
+    cors_origins: list[str] = ["http://localhost:5180"]
 
     # JWT signing key. No default on purpose: the app refuses to start without one.
     # Generate with `openssl rand -hex 32`; min_length guards against weak keys.
