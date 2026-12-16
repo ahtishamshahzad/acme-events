@@ -29,8 +29,8 @@ Tick a box only when its checkpoint passes **and** the PR is merged.
 - [x] PR merged
 
 ## Phase 4 — Pagination & search (`feature/pagination-search`)
-- [ ] Page[T] envelope, bounded skip/limit on both list endpoints
-- [ ] title (ilike) + date filters, combinable
+- [x] Page[T] envelope, bounded skip/limit on both list endpoints
+- [x] title (ilike) + date filters, combinable
 - [ ] tests — PR merged
 
 ## Phase 5 — JWT (`feature/jwt-auth`)
