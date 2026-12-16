@@ -4,7 +4,7 @@ This module owns three things:
 
 * the async **engine** — a pool of connections to PostgreSQL through the ``asyncpg`` driver;
 * the **session factory** — creates one ``AsyncSession`` (a unit of work) per request;
-* the declarative ``Base`` class that every ORM model in ``models.py`` inherits from.
+* the declarative ``Base`` class that every ORM model in the ``models`` package inherits from.
 
 Everything is async, so while one request waits for PostgreSQL the server can keep
 handling other requests instead of blocking.

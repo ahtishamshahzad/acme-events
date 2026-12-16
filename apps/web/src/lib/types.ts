@@ -1,5 +1,5 @@
 /**
- * TypeScript mirrors of the API's Pydantic response schemas (apps/api/app/schemas.py).
+ * TypeScript mirrors of the API's Pydantic response schemas (apps/api/app/schemas/).
  * Dates arrive as ISO-8601 strings in JSON, so they are typed as `string` here.
  */
 

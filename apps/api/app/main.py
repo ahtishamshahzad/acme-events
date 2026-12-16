@@ -2,7 +2,7 @@
 
 Endpoints here are deliberately thin. They receive validated input (Pydantic schemas),
 get their dependencies (database session, current user) via ``Depends``, call a single
-function in ``services.py``, and return its result. Business rules never live here.
+function in the ``services`` package, and return its result. Business rules never live here.
 
 Run locally with ``pnpm dev`` from the repo root, or ``uv run fastapi dev app/main.py``
 from ``apps/api``; interactive docs are served at http://127.0.0.1:8000/docs.
@@ -167,7 +167,7 @@ app.add_middleware(
 
 
 # ---------------------------------------------------------------------------
-# Exception handlers: translate domain errors from services.py into HTTP responses.
+# Exception handlers: translate domain errors from app.services into HTTP responses.
 # Endpoints therefore need no try/except, and services never import HTTP concepts.
 # ---------------------------------------------------------------------------
 

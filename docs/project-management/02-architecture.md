@@ -10,9 +10,10 @@ acme-events/                      ← git repo root (= assignment-3/)
 │   │   │   ├── __init__.py
 │   │   │   ├── main.py           ← FastAPI app, ALL routes, exception handlers, CORS
 │   │   │   ├── db.py             ← async engine, session factory, Base, get_db()
-│   │   │   ├── models.py         ← SQLAlchemy models: User, Event, Registration
-│   │   │   ├── schemas.py        ← Pydantic request/response schemas
-│   │   │   ├── services.py       ← business logic + DB queries + domain exceptions
+│   │   │   ├── models/           ← SQLAlchemy models: users.py, events.py, registrations.py
+│   │   │   ├── schemas/          ← Pydantic schemas: common.py, events.py, registrations.py, users.py
+│   │   │   ├── services/         ← business logic + DB queries: events.py, registrations.py,
+│   │   │   │                       users.py, exceptions.py (domain errors), pagination.py
 │   │   │   ├── config.py         ← Settings (pydantic-settings, reads .env)
 │   │   │   └── security.py       ← password hashing, JWT create/decode, get_current_user
 │   │   ├── tests/
@@ -57,15 +58,17 @@ HTTP request
   → main.py      route: parses path/query/body (Pydantic validates → 422 on bad input)
                  gets deps: db session (get_db), current user (get_current_user) if protected
                  calls ONE service function, returns its result with response_model
-  → services.py  business rules (exists? duplicate? full?), DB queries via AsyncSession
+  → services/   business rules (exists? duplicate? full?), DB queries via AsyncSession
                  raises domain errors: EventNotFound, RegistrationNotFound,
                  DuplicateRegistration, EventFull, InvalidCredentials, EmailTaken
-  → models.py    ORM classes mapped to PostgreSQL tables
+  → models/     ORM classes mapped to PostgreSQL tables
   → db.py        engine + session
 main.py exception handlers: domain error → JSONResponse(status, {"detail": "..."})
 ```
 
-**Rule of thumb:** if a line in `main.py` has an `if` about data, it belongs in `services.py`.
+**Rule of thumb:** if a line in `main.py` has an `if` about data, it belongs in `services/`.
+
+> **Package layout (refactor after v1.0.0):** `models`, `schemas` and `services` started as single files (the Bookstore layout) and were later split into packages, one module per area. Each `__init__.py` re-exports everything, so imports like `from app.models import Event` and `services.create_event` are unchanged.
 
 ## Data model
 
